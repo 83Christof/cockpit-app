@@ -17,7 +17,7 @@ const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
 
 /* ---------- Speicher ---------- */
 const KEY = "haut-cockpit-v1";
-const APP_VERSION = "17";
+const APP_VERSION = "18";
 function defaults() {
   return { profile: { weight: null, height: null, kcalMax: 1900, protPerKg: 1.4, protMin: null, reminder: "21:00", watch: [], appUrl: "", hideFruit: true, custom: [], alias: {}, therapy: "", meds: { sk: "", skD: ["", "", ""], ah: "", ahMax: null, cr: "", fo: "" } }, days: {}, offCache: {}, scanHistory: [], altCache: {}, weights: {}, doc: { next: "", questions: [] }, lastBackup: null, backupSnooze: 0, skipCheck: "" };
 }
@@ -40,7 +40,16 @@ function save() {
     } catch (e) { toast("Speichern fehlgeschlagen. Speicher voll oder gesperrt."); }
   }, 80);
 }
-function day(k) { if (!S.days[k]) S.days[k] = { meals: [], meds: {}, check: null, episodes: [] }; if (!S.days[k].episodes) S.days[k].episodes = []; return S.days[k]; }
+function day(k) { if (!S.days[k]) S.days[k] = { meals: [], meds: {}, check: null, episodes: [], flushes: [] }; if (!S.days[k].episodes) S.days[k].episodes = []; if (!S.days[k].flushes) S.days[k].flushes = []; return S.days[k]; }
+/* Flush (Hitzewallung) als eigener Eintrag mit Uhrzeit und Stärke 1 bis 3 */
+const FLUSH_GI = "Flush (Hitzewallung)";
+const FLUSH_LV = [[1, "leicht", "Wärme, leichte Rötung"], [2, "mittel", "deutliche Rötung, Hitze, Kribbeln"], [3, "stark", "starke Hitze, Herzklopfen oder Unwohlsein"]];
+const flushName = lv => (FLUSH_LV.find(x => x[0] === lv) || [0, "?"])[1];
+/* Flush-Lage eines Tages: Einträge, stärkster Wert, und ob nur der alte Haken im Abend-Check gesetzt ist */
+function dayFlush(k) {
+  const d = S.days[k] || {}, f = d.flushes || [], legacy = !f.length && !!(d.check && (d.check.gi || []).includes(FLUSH_GI));
+  return { list: f.slice().sort((a, b) => a.time.localeCompare(b.time)), n: f.length, max: f.length ? Math.max(...f.map(x => x.lv)) : 0, legacy, any: f.length > 0 || legacy };
+}
 /* Steht im Tagebuch Alkohol? Dient als Vorbelegung im Abend-Check */
 const hasAlcDiary = k => dayItems(k).some(i => (i.tags || []).includes("alc"));
 

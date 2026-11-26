@@ -227,3 +227,5 @@ button.chip { min-height: 36px; padding: 6px 12px; }
 @media print { .phfig img { max-height: 7cm; width: auto; max-width: 100%; } }
 #nav[hidden] { display: none; }
 .filebtn { text-align: center; }
+.togs.flv .tog { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; }
+.togs.flv .tog small { font-weight: 400; font-size: .72rem; line-height: 1.2; opacity: .8; }

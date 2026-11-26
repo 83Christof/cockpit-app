@@ -3,7 +3,7 @@
 
 const ui = {
   date: dkey(), slot: null, draft: null, draftText: "", scanning: false, scanBusy: false, scanErr: "", scanProduct: null, scanManual: false,
-  recipeFilter: "alle", rezTab: "rezepte", dbq: "", dbf: "alle", verlaufTab: "auswertung", period: 30, corrLag: 1, abend: null, eanText: "", flash: null, mealTime: null, mealTimeAuto: true, epItch: null, epTime: null, lastCode: null, lastAdd: null, medPart: null, pick: null, epRegions: {}, epMapOpen: false,
+  recipeFilter: "alle", rezTab: "rezepte", dbq: "", dbf: "alle", verlaufTab: "auswertung", period: 30, corrLag: 1, abend: null, eanText: "", flash: null, mealTime: null, mealTimeAuto: true, epItch: null, epTime: null, flLv: null, flTime: null, lastCode: null, lastAdd: null, medPart: null, pick: null, epRegions: {}, epMapOpen: false,
   mapView: "f", weightText: null, backTo: null, phRegion: "", phNote: "", phFilter: "alle", phOpen: null, phDel: null, repPhotos: true, docNextText: null, qText: ""
 };
 const LIGHT = { g: "Passt", y: "In Maßen", r: "Meiden", u: "Unklar" };
@@ -89,6 +89,7 @@ function weekCard() {
     ${row("Alkohol (Tage)", a.alcDays, b.alcDays)}
     ${row("Eincremen Ø pro Tag", num(a.cremeAvg), num(b.cremeAvg))}
     ${row(esc(mname("fo")) + " (Tage)", a.enstilarDays, b.enstilarDays)}
+    ${row("Flush (Einträge, davon stark)", a.flushN + " / " + a.flushLv[2], b.flushN + " / " + b.flushLv[2])}
     ${row("Abend-Checks", a.checkedN + " von 7", b.checkedN + " von 7")}
     </tbody></table></div></section>`;
 }
@@ -130,6 +131,11 @@ function viewHeute() {
     <div class="chips">${Object.keys(ui.epRegions).length ? Object.keys(ui.epRegions).map(id => `<button class="chip l1" data-act="epreg" data-id="${id}">${esc(REGION_LABEL[id] || id)} ×</button>`).join("") : `<span class="muted small">Keine Stelle gewählt (optional).</span>`}</div>
     <button class="btn wide" data-act="epAdd">Eintragen</button>
     ${(d.episodes || []).length ? `<div class="eps">${d.episodes.slice().sort((a, b) => a.time.localeCompare(b.time)).map(e => `<div class="item"><span class="lamp r-${e.itch >= 7 ? "r" : e.itch >= 4 ? "y" : "g"}"></span><div class="im"><strong>${esc(e.time)} Uhr: ${e.itch}/10</strong>${(e.regions || []).length ? `<span class="muted small">${esc(e.regions.map(id => REGION_LABEL[id] || id).join(", "))}</span>` : ""}</div><button class="ic" data-act="epDel" data-id="${e.id}" aria-label="Entfernen">×</button></div>`).join("")}</div>` : ""}
+  </section>
+  <section class="card">
+    <h2>Flush (Hitzewallung)</h2>
+    <p class="muted small">Sofort eintragen, wenn er kommt: Stärke antippen, Uhrzeit prüfen, eintragen. Der Abend-Check übernimmt die Einträge.</p>
+    ${flushForm(d)}
   </section>
   ${isToday() ? photoCard() : ""}
   <section class="card">
@@ -204,11 +210,21 @@ function mapBox(regions, act) {
   <div class="mapone">${bodyMap(v, regions, act)}</div>`;
 }
 
+/* Schnelleintrag Flush: Stärke, Uhrzeit, Liste des Tages (Cockpit und Abend-Check) */
+function flushForm(d) {
+  const lamp = lv => lv >= 3 ? "r" : lv === 2 ? "y" : "g";
+  const list = (d.flushes || []).slice().sort((a, b) => a.time.localeCompare(b.time));
+  return `<div class="togs flv">${FLUSH_LV.map(([lv, l, t]) => `<button class="tog ${ui.flLv === lv ? "on" : ""}" data-act="flSet" data-v="${lv}"><span>${l}</span><small>${t}</small></button>`).join("")}</div>
+    <div class="label">Uhrzeit</div>${timeField("flTime", ui.flTime || nowTime())}
+    <button class="btn wide" data-act="flAdd">Flush eintragen</button>
+    ${list.length ? `<div class="eps">${list.map(f => `<div class="item"><span class="lamp r-${lamp(f.lv)}"></span><div class="im"><strong>${esc(f.time)} Uhr: ${esc(flushName(f.lv))}</strong></div><button class="ic" data-act="flDel" data-id="${f.id}" aria-label="Entfernen">×</button></div>`).join("")}</div>` : ""}`;
+}
+
 function viewAbend() {
   const a = ui.abend; const k = ui.date;
   const scale = (key, label, lo, hi) => `<div class="field"><div class="label">${label}</div><div class="scale">${[...Array(11).keys()].map(n => `<button class="sc s${n} ${a[key] === n ? "on" : ""}" data-act="set" data-k="${key}" data-v="${n}">${n}</button>`).join("")}</div><div class="row between muted small"><span>${lo}</span><span>${hi}</span></div></div>`;
   const yn = (key, label) => `<div class="field"><div class="label">${label}</div><div class="togs two"><button class="tog ${a[key] === false ? "on" : ""}" data-act="set" data-k="${key}" data-v="false"><span>Nein</span></button><button class="tog ${a[key] === true ? "on" : ""}" data-act="set" data-k="${key}" data-v="true"><span>Ja</span></button></div></div>`;
-  const gi = ["Flush (Hitzewallung)", "Durchfall", "Bauchkrämpfe/Übelkeit"];
+  const gi = ["Durchfall", "Bauchkrämpfe/Übelkeit"].concat(a.gi.includes(FLUSH_GI) ? [FLUSH_GI] : []);
   const sel = Object.entries(a.regions).filter(([, v]) => v > 0);
   const m = day(k).meds;
   return `<div class="topbar"><button class="ic" data-act="back" aria-label="Zurück">‹</button><h1>Abend-Check</h1><span class="muted">${esc(fmtDate(k))}</span></div>
@@ -244,7 +260,10 @@ function viewAbend() {
     ${medPanel(m)}
     <div class="togs one"><button class="tog ${m.enstilar ? "on" : ""}" data-act="med" data-m="enstilar" data-keep="1"><span>${esc(mname("fo"))}</span></button></div>
     <div class="label">Nebenwirkungen der Tabletten</div>
-    <div class="togs">${gi.map(g => `<button class="tog ${a.gi.includes(g) ? "on" : ""}" data-act="gi" data-g="${esc(g)}"><span>${esc(g)}</span></button>`).join("")}</div>
+    <div class="togs">${gi.map(g => `<button class="tog ${a.gi.includes(g) ? "on" : ""}" data-act="gi" data-g="${esc(g)}"><span>${esc(g === FLUSH_GI ? "Flush ohne Uhrzeit" : g)}</span></button>`).join("")}</div>
+    ${a.gi.includes(FLUSH_GI) ? `<p class="muted small">"Flush ohne Uhrzeit" stammt aus einer älteren Version. Besser unten mit Uhrzeit und Stärke eintragen und den Haken dann abwählen.</p>` : ""}
+    <div class="label">Flush heute (${(day(k).flushes || []).length ? day(k).flushes.length + "×" : "noch keiner eingetragen"})</div>
+    ${flushForm(day(k))}
   </section>
   <section class="card">
     <label class="label" for="note">Notiz (Auffälligkeiten, besondere Auslöser)</label>

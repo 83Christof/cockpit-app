@@ -123,6 +123,16 @@ function daypartStats(fromKey, toKey) {
   return DAYPARTS.map(([id, label]) => ({ id, label, peak: agg[id].peak, n: agg[id].eps.length, avg: mean(agg[id].eps) }));
 }
 
+const flushStr = f => f.time + "=" + flushName(f.lv);
+/* Flush-Text eines Tages für Export und Bericht */
+function flushDayStr(k) { const f = dayFlush(k); return f.n ? f.list.map(flushStr).join("; ") : f.legacy ? "ja, ohne Uhrzeit" : ""; }
+const giStr = k => ((S.days[k] && S.days[k].check && S.days[k].check.gi) || []).filter(g => g !== FLUSH_GI).join(", ");
+/* Flush je Tageszeit */
+function flushDaypartStats(fromKey, toKey) {
+  const agg = Object.fromEntries(DAYPARTS.map(([id]) => [id, []]));
+  Object.keys(S.days).filter(k => k >= fromKey && k <= toKey).forEach(k => (S.days[k].flushes || []).forEach(f => agg[partOf(f.time)].push(f.lv)));
+  return DAYPARTS.map(([id, label]) => ({ id, label, n: agg[id].length, strong: agg[id].filter(v => v >= 3).length, avg: mean(agg[id]) }));
+}
 const epStr = e => e.time + "=" + e.itch + ((e.regions || []).length ? " (" + e.regions.map(id => REGION_LABEL[id] || id).join(" + ") + ")" : "");
 
 /** Juckreiz-Einträge zwischendurch je Körperstelle */
@@ -163,6 +173,8 @@ function periodStats(n, end) {
     cremeAvg: mean(ks.map(k => (S.days[k].meds || {}).creme || 0)), enstilarDays: meds.filter(m => m.enstilar).length,
     sickDays: checked.filter(k => S.days[k].check.sick).length, sportDays: checked.filter(k => S.days[k].check.sport).length,
     sleepAvg: mean(checked.map(k => S.days[k].check.sleepH).filter(x => x != null)),
+    flushDays: ks.filter(k => dayFlush(k).any).length, flushN: ks.reduce((s, k) => s + dayFlush(k).n, 0),
+    flushLv: [1, 2, 3].map(lv => ks.reduce((s, k) => s + (S.days[k].flushes || []).filter(f => f.lv === lv).length, 0)),
     keys: ks
   };
 }
@@ -199,6 +211,10 @@ function recommendations() {
   ec.filter(c => c.diff > 0).slice(0, 2).forEach(c => rec.push({ k: "neg", t: `Innerhalb von 4 Stunden nach "${c.label}" lag der Juckreiz bei Einträgen zwischendurch um ${fmtNum(c.diff)} Punkte höher (${fmtNum(c.mExp)} gegenüber ${fmtNum(c.mUn)}; ${c.nExp} und ${c.nUn} Einträge). Das ist ein Hinweis, kein Beweis.` }));
   const dp = daypartStats(addDays(dkey(), -29), dkey()).filter(x => x.peak > 0).sort((a, b) => b.peak - a.peak);
   if (dp.length && dp[0].peak >= 5) rec.push({ k: "info", t: `Der Juckreiz ist meist ${dp[0].label.replace(/ \(.*\)/, "").toLowerCase()} am stärksten (an ${dp[0].peak} der letzten 30 Tage genannt). Pflege und Antihistaminikum-Zeitpunkt darauf abstimmen, mit Arzt oder Apotheke.` });
+  if (st.flushN >= 3) {
+    const fp = flushDaypartStats(st.from, st.to).filter(x => x.n).sort((a, b) => b.n - a.n);
+    rec.push({ k: st.flushLv[2] >= 2 ? "neg" : "info", t: `Flush ${st.flushN}× in den letzten 14 Tagen (${st.flushLv[0]} leicht, ${st.flushLv[1]} mittel, ${st.flushLv[2]} stark)${fp.length && fp[0].n >= 2 ? ", am häufigsten " + fp[0].label.replace(/ \(.*\)/, "").toLowerCase() : ""}. Uhrzeiten und Stärke mit dem Hautarzt besprechen, Einnahme nicht eigenmächtig ändern.` });
+  }
   const alcDays = st.alcDays;
   if (alcDays >= 2) rec.push({ k: "neg", t: `Alkohol an ${alcDays} der letzten 14 Tage. Alkohol ist der am besten belegte Ernährungsfaktor (Risiko) und belastet bei Fumarsäureestern (z. B. Skilarence) zusätzlich Magen und Darm.` });
   if (st.mealN >= 5 && st.kcalOver >= 3) rec.push({ k: "info", t: `Das Kalorienziel von ${S.profile.kcalMax} kcal wurde an ${st.kcalOver} Tagen überschritten. Gewichtsreduktion ist die am stärksten belegte Maßnahme bei Übergewicht.` });
@@ -222,15 +238,15 @@ function claudeExport(n) {
   const lines = [];
   lines.push(`Bitte werte meine Psoriasis-Daten der letzten ${n} Tage aus (Zeitraum ${st.from} bis ${st.to}).`);
   lines.push("Kontext: Psoriasis. " + (S.profile.therapy ? "Therapie und Besonderheiten: " + S.profile.therapy + ". " : "") + "Ziel max. " + S.profile.kcalMax + " kcal und viel Protein. Juckreiz 0-10 (abends).");
-  lines.push("Aufgabe: Zusammenhänge zwischen Essen/Trinken und Juckreiz am gleichen und am Folgetag prüfen, Muster nach Körperregion, Wirkung von Antihistaminikum/Creme, konkrete Empfehlungen für 2 Wochen und Fragen für den Hautarzt. Bitte Evidenzlage nennen und Unsicherheit kennzeichnen.");
+  lines.push("Aufgabe: Zusammenhänge zwischen Essen/Trinken und Juckreiz am gleichen und am Folgetag prüfen, Muster nach Körperregion, Wirkung von Antihistaminikum/Creme, konkrete Empfehlungen für 2 Wochen und Fragen für den Hautarzt. Flush-Einträge (Uhrzeit, Stärke leicht/mittel/stark) bitte auf Muster prüfen: Tageszeit, Bezug zu Tabletteneinnahme und Mahlzeiten. Bitte Evidenzlage nennen und Unsicherheit kennzeichnen.");
   lines.push("");
-  lines.push("TAGE (Datum | Juckreiz | Blutig gekratzt | Stress | Schlaf schlecht | Zigarre | Alkohol | Infekt | Bewegung | Schlaf in Stunden | Regionen (Stufe 1-3) | Medikation | Essen mit Uhrzeit [Ampel] | Tageszeit der Spitze | Juckreiz zwischendurch (Uhrzeit=Stärke))");
+  lines.push("TAGE (Datum | Juckreiz | Blutig gekratzt | Stress | Schlaf schlecht | Zigarre | Alkohol | Infekt | Bewegung | Schlaf in Stunden | Regionen (Stufe 1-3) | Medikation | Essen mit Uhrzeit [Ampel] | Tageszeit der Spitze | Juckreiz zwischendurch (Uhrzeit=Stärke) | Flush (Uhrzeit=Stärke) | weitere Nebenwirkungen)");
   st.keys.forEach(k => {
     const d = S.days[k], c = d.check || {}, m = d.meds || {};
     const reg = c.regions ? Object.entries(c.regions).filter(([, v]) => v > 0).map(([id, v]) => (REGION_LABEL[id] || id) + " " + v).join("; ") : "";
     const eps = (d.episodes || []).map(epStr).join("; ");
     const food = d.meals.map(ml => ml.slot + (ml.time ? " " + ml.time : "") + ": " + ml.items.map(i => `${i.name}${i.g ? " " + i.g + itemUnit(i) : ""} [${i.r}]`).join(", ")).join(" | ");
-    lines.push(`${k} | ${c.itch ?? "-"} | ${c.scratchBlood ? "ja" : "nein"} | ${c.stress ?? "-"} | ${c.sleepBad ? "ja" : "nein"} | ${c.smoke && c.smoke !== "none" ? "ja" : "nein"} | ${alcTxt(c)} | ${c.sick ? "ja" : "nein"} | ${c.sport ? "ja" : "nein"} | ${c.sleepH ?? "-"} | ${reg || "-"} | Tabletten ${m.skM ? "M" : "-"}${m.skN ? "N" : "-"}${m.skE ? "A" : "-"} Antihistaminikum ${m.allegra || 0}${pp(m.allegraP)} Creme ${m.creme || 0}${pp(m.cremeP)} Schaum ${m.enstilar ? "ja" : "nein"} | ${food || "-"} | Spitze ${(c.peak || []).join("/") || "-"} | Episoden ${eps || "-"}${c.note ? " | Notiz: " + c.note : ""}`);
+    lines.push(`${k} | ${c.itch ?? "-"} | ${c.scratchBlood ? "ja" : "nein"} | ${c.stress ?? "-"} | ${c.sleepBad ? "ja" : "nein"} | ${c.smoke && c.smoke !== "none" ? "ja" : "nein"} | ${alcTxt(c)} | ${c.sick ? "ja" : "nein"} | ${c.sport ? "ja" : "nein"} | ${c.sleepH ?? "-"} | ${reg || "-"} | Tabletten ${m.skM ? "M" : "-"}${m.skN ? "N" : "-"}${m.skE ? "A" : "-"} Antihistaminikum ${m.allegra || 0}${pp(m.allegraP)} Creme ${m.creme || 0}${pp(m.cremeP)} Schaum ${m.enstilar ? "ja" : "nein"} | ${food || "-"} | Spitze ${(c.peak || []).join("/") || "-"} | Episoden ${eps || "-"} | Flush ${flushDayStr(k) || "-"} | Nebenwirkungen ${giStr(k) || "-"}${c.note ? " | Notiz: " + c.note : ""}`);
   });
   const wks = Object.keys(S.weights).filter(k => k >= st.from && k <= st.to).sort();
   if (wks.length) { lines.push(""); lines.push("GEWICHT (Datum=kg): " + wks.map(k => k + "=" + S.weights[k]).join("; ") + (S.profile.height ? " | Größe " + S.profile.height + " cm" : "")); }
@@ -239,12 +255,12 @@ function claudeExport(n) {
 }
 
 function csvExport() {
-  const head = ["Datum", "Juckreiz", "Blutig", "Stress", "SchlafSchlecht", "Zigarre", "Alkohol", "Hautzustand", "Regionen", "TablettenM", "TablettenN", "TablettenA", "Antihistaminikum", "Creme", "Schaum", "kcal", "Protein", "Rot", "Gelb", "Gruen", "Spitze", "Episoden", "Essen", "Notiz", "Infekt", "Bewegung", "SchlafStunden", "Gewicht"];
+  const head = ["Datum", "Juckreiz", "Blutig", "Stress", "SchlafSchlecht", "Zigarre", "Alkohol", "Hautzustand", "Regionen", "TablettenM", "TablettenN", "TablettenA", "Antihistaminikum", "Creme", "Schaum", "kcal", "Protein", "Rot", "Gelb", "Gruen", "Spitze", "Episoden", "Essen", "Notiz", "Infekt", "Bewegung", "SchlafStunden", "Gewicht", "Flush", "FlushAnzahl", "FlushMax", "Nebenwirkungen"];
   const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
   const rows = Object.keys(S.days).sort().map(k => {
     const d = S.days[k], c = d.check || {}, m = d.meds || {}, s = daySummary(k);
     const reg = c.regions ? Object.entries(c.regions).filter(([, v]) => v > 0).map(([id, v]) => (REGION_LABEL[id] || id) + ":" + v).join("; ") : "";
-    return [k, c.itch ?? "", c.scratchBlood ? 1 : 0, c.stress ?? "", c.sleepBad ? 1 : 0, c.smoke && c.smoke !== "none" ? 1 : 0, c.alc && c.alc !== "none" ? c.alc : "", c.skin ?? "", reg, m.skM ? 1 : 0, m.skN ? 1 : 0, m.skE ? 1 : 0, m.allegra || 0, m.creme || 0, m.enstilar ? 1 : 0, s.kcal, s.prot, s.c.r || 0, s.c.y || 0, s.c.g || 0, (c.peak || []).join("/"), (d.episodes || []).map(epStr).join("; "), d.meals.map(ml => ml.slot + (ml.time ? " " + ml.time : "") + ": " + ml.items.map(i => i.name).join(", ")).join(" | "), c.note || "", c.sick ? 1 : 0, c.sport ? 1 : 0, c.sleepH ?? "", S.weights[k] != null ? String(S.weights[k]).replace(".", ",") : ""].map(q).join(";");
+    return [k, c.itch ?? "", c.scratchBlood ? 1 : 0, c.stress ?? "", c.sleepBad ? 1 : 0, c.smoke && c.smoke !== "none" ? 1 : 0, c.alc && c.alc !== "none" ? c.alc : "", c.skin ?? "", reg, m.skM ? 1 : 0, m.skN ? 1 : 0, m.skE ? 1 : 0, m.allegra || 0, m.creme || 0, m.enstilar ? 1 : 0, s.kcal, s.prot, s.c.r || 0, s.c.y || 0, s.c.g || 0, (c.peak || []).join("/"), (d.episodes || []).map(epStr).join("; "), d.meals.map(ml => ml.slot + (ml.time ? " " + ml.time : "") + ": " + ml.items.map(i => i.name).join(", ")).join(" | "), c.note || "", c.sick ? 1 : 0, c.sport ? 1 : 0, c.sleepH ?? "", S.weights[k] != null ? String(S.weights[k]).replace(".", ",") : "", flushDayStr(k), dayFlush(k).n || "", dayFlush(k).max || "", giStr(k)].map(q).join(";");
   });
   return "﻿" + head.join(";") + "\n" + rows.join("\n");
 }

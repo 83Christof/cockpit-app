@@ -55,6 +55,11 @@ function daypartTable(st) {
   return `<div class="tablewrap"><table class="tbl"><thead><tr><th>Tageszeit</th><th>Als Spitze genannt</th><th>Einträge zwischendurch</th><th>Ø Stärke</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td>${r.peak}</td><td>${r.n}</td><td>${r.avg != null ? fmtNum(r.avg) : "–"}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
+function flushDaypartTable(st) {
+  const rows = flushDaypartStats(st.from, st.to).filter(r => r.n);
+  return `<div class="tablewrap"><table class="tbl"><thead><tr><th>Tageszeit</th><th>Einträge</th><th>davon stark</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td>${r.n}</td><td>${r.strong}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
 function epRegTable(st) {
   const rows = episodeRegionStats(st.from, st.to).slice(0, 10);
   if (!rows.length) return `<p class="muted">Noch keine Körperstellen bei "Juckreiz zwischendurch" gewählt.</p>`;
@@ -110,7 +115,7 @@ function docCard() {
 function viewBericht() {
   const p = ui.period, st = periodStats(p), regs = regionStats(st.from, st.to).slice(0, 10), recs = recommendations();
   const keys = []; for (let i = p - 1; i >= 0; i--) keys.push(addDays(dkey(), -i));
-  const rowsD = keys.filter(k => S.days[k] && (S.days[k].check || S.days[k].meals.length)).reverse();
+  const rowsD = keys.filter(k => S.days[k] && (S.days[k].check || S.days[k].meals.length || (S.days[k].flushes || []).length)).reverse();
   const pr = S.profile, lw = lastWeight(st.to), wIn = Object.keys(S.weights).filter(k => k >= st.from && k <= st.to).sort();
   const wDiff = wIn.length >= 2 ? S.weights[wIn[wIn.length - 1]] - S.weights[wIn[0]] : null;
   const wKg = lw ? lw.v : pr.weight, hasPhotos = !!(PH.items && PH.items.some(x => x.k >= st.from && x.k <= st.to));
@@ -131,6 +136,7 @@ function viewBericht() {
       <tr><td>Gewicht</td><td>${lw ? fmtNum(lw.v) + " kg am " + deDate(lw.k) + (wDiff != null ? ", im Zeitraum " + (wDiff > 0 ? "+" : "") + fmtNum(wDiff) + " kg" : "") + (bmi(lw.v) ? ", BMI " + fmtNum(bmi(lw.v)) : "") : "keine Angabe"}</td></tr>
       <tr><td>Erkältung oder Infekt</td><td>${st.sickDays} Tage</td></tr>
       <tr><td>Sport oder Bewegung (30 Minuten oder mehr)</td><td>${st.sportDays} Tage</td></tr>
+      <tr><td>Flush (Hitzewallung)</td><td>${st.flushDays} Tage${st.flushN ? ", " + st.flushN + " Einträge (" + st.flushLv[0] + " leicht, " + st.flushLv[1] + " mittel, " + st.flushLv[2] + " stark)" : ""}</td></tr>
       <tr><td>Schlaf Ø</td><td>${st.sleepAvg != null ? fmtNum(st.sleepAvg) + " Stunden" : "–"}</td></tr>
     </tbody></table>
     <h3>Verlauf Juckreiz</h3>${itchChart(keys)}
@@ -138,10 +144,11 @@ function viewBericht() {
     <h3>Betroffene Stellen</h3>${regs.length ? `<table class="tbl"><thead><tr><th>Stelle</th><th>Tage</th><th>Ø Stufe (1-3)</th></tr></thead><tbody>${regs.map(r => `<tr><td>${esc(r.label)}</td><td>${r.days}</td><td>${fmtNum(r.avg)}</td></tr>`).join("")}</tbody></table>` : `<p>Keine Angaben.</p>`}
     <h3>Juckreiz zwischendurch nach Körperstelle</h3>${epRegTable(st)}
     <h3>Tageszeit des Juckreizes</h3>${daypartTable(st)}
+    ${st.flushN ? `<h3>Flush nach Tageszeit</h3>${flushDaypartTable(st)}` : ""}
     ${ui.repPhotos ? reportPhotos(st.from, st.to) : ""}
     <h3>Auffälligkeiten (Hinweise, keine Beweise)</h3>${recs.map(r => `<p class="small">• ${esc(r.t)}</p>`).join("")}
     <h3>Tagesliste</h3>
-    <div class="tablewrap"><table class="tbl tiny"><thead><tr><th>Tag</th><th>Juck</th><th>Blut</th><th>Stress</th><th>Stellen</th><th>Med</th><th>Rot/Gelb</th></tr></thead><tbody>${rowsD.map(k => { const d = S.days[k], c = d.check || {}, m = d.meds || {}, s = daySummary(k); const reg = c.regions ? Object.entries(c.regions).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => REGION_LABEL[id] || id).join(", ") : ""; return `<tr><td>${esc(fmtDate(k))}</td><td>${c.itch ?? "–"}</td><td>${c.scratchBlood ? "ja" : ""}</td><td>${c.stress ?? ""}</td><td>${esc(reg)}</td><td>${m.skM ? "M" : "-"}${m.skN ? "N" : "-"}${m.skE ? "A" : "-"} ${m.allegra ? "Al" + m.allegra : ""}</td><td>${s.c.r || 0}/${s.c.y || 0}</td></tr>`; }).join("")}</tbody></table></div>
+    <div class="tablewrap"><table class="tbl tiny"><thead><tr><th>Tag</th><th>Juck</th><th>Blut</th><th>Stress</th><th>Stellen</th><th>Med</th><th>Flush</th><th>Rot/Gelb</th></tr></thead><tbody>${rowsD.map(k => { const d = S.days[k], c = d.check || {}, m = d.meds || {}, s = daySummary(k); const reg = c.regions ? Object.entries(c.regions).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => REGION_LABEL[id] || id).join(", ") : ""; return `<tr><td>${esc(fmtDate(k))}</td><td>${c.itch ?? "–"}</td><td>${c.scratchBlood ? "ja" : ""}</td><td>${c.stress ?? ""}</td><td>${esc(reg)}</td><td>${m.skM ? "M" : "-"}${m.skN ? "N" : "-"}${m.skE ? "A" : "-"} ${m.allegra ? "Al" + m.allegra : ""}</td><td>${(() => { const f = dayFlush(k); return f.n ? f.n + "× " + esc(flushName(f.max)) : f.legacy ? "ja" : ""; })()}</td><td>${s.c.r || 0}/${s.c.y || 0}</td></tr>`; }).join("")}</tbody></table></div>
     <p class="muted small">Selbst dokumentiert mit Haut-Cockpit. Essensbewertung beruht auf Näherungswerten und Studienlage, keine Diagnose.</p>
   </section>
   <div class="actions noprint"><button class="btn" data-act="print">Drucken oder als PDF</button><button class="btn ghost" data-act="csv">CSV (Excel)</button>${hasPhotos ? `<button class="btn ghost" data-act="repPhotos">${ui.repPhotos ? "Fotos im Bericht ausblenden" : "Fotos im Bericht zeigen"}</button>` : ""}</div>`;
@@ -230,7 +237,7 @@ document.addEventListener("click", async e => {
   switch (a) {
     case "go": location.hash = el.dataset.r; break;
     case "back": ui.abend = null; location.hash = "heute"; break;
-    case "date": { const n = addDays(ui.date, +el.dataset.d); if (n <= dkey()) { ui.date = n; ui.draft = null; ui.mealTime = null; ui.medPart = null; ui.pick = null; ui.weightText = null; render(); } break; }
+    case "date": { const n = addDays(ui.date, +el.dataset.d); if (n <= dkey()) { ui.date = n; ui.draft = null; ui.mealTime = null; ui.flLv = null; ui.flTime = null; ui.medPart = null; ui.pick = null; ui.weightText = null; render(); } break; }
     case "med": { const m = day(k).meds; m[el.dataset.m] = !m[el.dataset.m]; save(); render(); break; }
     case "medpart": ui.medPart = el.dataset.p; render(); break;
     case "medp": {
@@ -319,10 +326,13 @@ document.addEventListener("click", async e => {
     case "epreg": { const id = el.dataset.id; if (ui.epRegions[id]) delete ui.epRegions[id]; else ui.epRegions[id] = 1; render(); break; }
     case "epSet": ui.epItch = +el.dataset.v; render(); break;
     case "epAdd": { if (ui.epItch == null) { toast("Bitte die Stärke von 0 bis 10 wählen"); break; } day(k).episodes.push({ id: uid(), time: ui.epTime || nowTime(), itch: ui.epItch, regions: Object.keys(ui.epRegions) }); ui.epItch = null; ui.epTime = null; ui.epRegions = {}; ui.epMapOpen = false; save(); toast("Eingetragen"); render(); break; }
+    case "flSet": ui.flLv = ui.flLv === +el.dataset.v ? null : +el.dataset.v; render(); break;
+    case "flAdd": { if (ui.flLv == null) { toast("Bitte die Stärke wählen: leicht, mittel oder stark"); break; } day(k).flushes.push({ id: uid(), time: ui.flTime || nowTime(), lv: ui.flLv }); ui.flLv = null; ui.flTime = null; save(); toast("Flush eingetragen"); render(); break; }
+    case "flDel": { const d = day(k); d.flushes = d.flushes.filter(f => f.id !== el.dataset.id); save(); render(); break; }
     case "epDel": { const d = day(k); d.episodes = d.episodes.filter(e => e.id !== el.dataset.id); save(); render(); break; }
     case "tstep": case "tnow": {
       const b = el.dataset.b;
-      const acc = { mealTime: [() => ui.mealTime || nowTime(), v => { ui.mealTime = v; ui.mealTimeAuto = false; }], epTime: [() => ui.epTime || nowTime(), v => { ui.epTime = v; }], reminder: [() => S.profile.reminder || "21:00", v => { S.profile.reminder = v; save(); }] }[b];
+      const acc = { mealTime: [() => ui.mealTime || nowTime(), v => { ui.mealTime = v; ui.mealTimeAuto = false; }], epTime: [() => ui.epTime || nowTime(), v => { ui.epTime = v; }], flTime: [() => ui.flTime || nowTime(), v => { ui.flTime = v; }], reminder: [() => S.profile.reminder || "21:00", v => { S.profile.reminder = v; save(); }] }[b];
       if (!acc) break;
       let v;
       if (a === "tnow") v = nowTime();
