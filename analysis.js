@@ -175,6 +175,7 @@ function periodStats(n, end) {
     sleepAvg: mean(checked.map(k => S.days[k].check.sleepH).filter(x => x != null)),
     flushDays: ks.filter(k => dayFlush(k).any).length, flushN: ks.reduce((s, k) => s + dayFlush(k).n, 0),
     flushLv: [1, 2, 3].map(lv => ks.reduce((s, k) => s + (S.days[k].flushes || []).filter(f => f.lv === lv).length, 0)),
+    uvN: ks.filter(k => S.days[k].uv).length, uvReact: [0, 1, 2].map(v => ks.filter(k => S.days[k].uv && S.days[k].uv.react === v).length),
     keys: ks
   };
 }
@@ -215,6 +216,7 @@ function recommendations() {
     const fp = flushDaypartStats(st.from, st.to).filter(x => x.n).sort((a, b) => b.n - a.n);
     rec.push({ k: st.flushLv[2] >= 2 ? "neg" : "info", t: `Flush ${st.flushN}× in den letzten 14 Tagen (${st.flushLv[0]} leicht, ${st.flushLv[1]} mittel, ${st.flushLv[2]} stark)${fp.length && fp[0].n >= 2 ? ", am häufigsten " + fp[0].label.replace(/ \(.*\)/, "").toLowerCase() : ""}. Uhrzeiten und Stärke mit dem Hautarzt besprechen, Einnahme nicht eigenmächtig ändern.` });
   }
+  if (st.uvReact[2] >= 1) rec.push({ k: "neg", t: `Nach der Lichttherapie an ${st.uvReact[2]} ${st.uvReact[2] === 1 ? "Tag" : "Tagen"} starke Rötung oder Brennen. Vor der nächsten Sitzung in der Praxis Bescheid sagen.` });
   const alcDays = st.alcDays;
   if (alcDays >= 2) rec.push({ k: "neg", t: `Alkohol an ${alcDays} der letzten 14 Tage. Alkohol ist der am besten belegte Ernährungsfaktor (Risiko) und belastet bei Fumarsäureestern (z. B. Skilarence) zusätzlich Magen und Darm.` });
   if (st.mealN >= 5 && st.kcalOver >= 3) rec.push({ k: "info", t: `Das Kalorienziel von ${S.profile.kcalMax} kcal wurde an ${st.kcalOver} Tagen überschritten. Gewichtsreduktion ist die am stärksten belegte Maßnahme bei Übergewicht.` });
@@ -237,16 +239,16 @@ function claudeExport(n) {
   const st = periodStats(n);
   const lines = [];
   lines.push(`Bitte werte meine Psoriasis-Daten der letzten ${n} Tage aus (Zeitraum ${st.from} bis ${st.to}).`);
-  lines.push("Kontext: Psoriasis. " + (S.profile.therapy ? "Therapie und Besonderheiten: " + S.profile.therapy + ". " : "") + "Ziel max. " + S.profile.kcalMax + " kcal und viel Protein. Juckreiz 0-10 (abends).");
-  lines.push("Aufgabe: Zusammenhänge zwischen Essen/Trinken und Juckreiz am gleichen und am Folgetag prüfen, Muster nach Körperregion, Wirkung von Antihistaminikum/Creme, konkrete Empfehlungen für 2 Wochen und Fragen für den Hautarzt. Flush-Einträge (Uhrzeit, Stärke leicht/mittel/stark) bitte auf Muster prüfen: Tageszeit, Bezug zu Tabletteneinnahme und Mahlzeiten. Bitte Evidenzlage nennen und Unsicherheit kennzeichnen.");
+  lines.push("Kontext: Psoriasis. " + (S.profile.therapy ? "Therapie und Besonderheiten: " + S.profile.therapy + ". " : "") + "Ziel max. " + S.profile.kcalMax + " kcal und viel Protein. Juckreiz 0-10 (abends)." + (uvKeys().length ? " UV-Lichttherapie seit " + uvKeys()[0] + " (" + uvKeys().length + " Sitzungen insgesamt)." : ""));
+  lines.push("Aufgabe: Zusammenhänge zwischen Essen/Trinken und Juckreiz am gleichen und am Folgetag prüfen, Muster nach Körperregion, Wirkung von Antihistaminikum/Creme, konkrete Empfehlungen für 2 Wochen und Fragen für den Hautarzt. Flush-Einträge (Uhrzeit, Stärke leicht/mittel/stark) bitte auf Muster prüfen: Tageszeit, Bezug zu Tabletteneinnahme und Mahlzeiten. Lichttherapie-Sitzungen (Uhrzeit, Dosis, Hautreaktion) im Verlauf mit Juckreiz und Hautzustand vergleichen. Bitte Evidenzlage nennen und Unsicherheit kennzeichnen.");
   lines.push("");
-  lines.push("TAGE (Datum | Juckreiz | Blutig gekratzt | Stress | Schlaf schlecht | Zigarre | Alkohol | Infekt | Bewegung | Schlaf in Stunden | Regionen (Stufe 1-3) | Medikation | Essen mit Uhrzeit [Ampel] | Tageszeit der Spitze | Juckreiz zwischendurch (Uhrzeit=Stärke) | Flush (Uhrzeit=Stärke) | weitere Nebenwirkungen)");
+  lines.push("TAGE (Datum | Juckreiz | Blutig gekratzt | Stress | Schlaf schlecht | Zigarre | Alkohol | Infekt | Bewegung | Schlaf in Stunden | Regionen (Stufe 1-3) | Medikation | Essen mit Uhrzeit [Ampel] | Tageszeit der Spitze | Juckreiz zwischendurch (Uhrzeit=Stärke) | Flush (Uhrzeit=Stärke) | weitere Nebenwirkungen | Lichttherapie)");
   st.keys.forEach(k => {
     const d = S.days[k], c = d.check || {}, m = d.meds || {};
     const reg = c.regions ? Object.entries(c.regions).filter(([, v]) => v > 0).map(([id, v]) => (REGION_LABEL[id] || id) + " " + v).join("; ") : "";
     const eps = (d.episodes || []).map(epStr).join("; ");
     const food = d.meals.map(ml => ml.slot + (ml.time ? " " + ml.time : "") + ": " + ml.items.map(i => `${i.name}${i.g ? " " + i.g + itemUnit(i) : ""} [${i.r}]`).join(", ")).join(" | ");
-    lines.push(`${k} | ${c.itch ?? "-"} | ${c.scratchBlood ? "ja" : "nein"} | ${c.stress ?? "-"} | ${c.sleepBad ? "ja" : "nein"} | ${c.smoke && c.smoke !== "none" ? "ja" : "nein"} | ${alcTxt(c)} | ${c.sick ? "ja" : "nein"} | ${c.sport ? "ja" : "nein"} | ${c.sleepH ?? "-"} | ${reg || "-"} | Tabletten ${m.skM ? "M" : "-"}${m.skN ? "N" : "-"}${m.skE ? "A" : "-"} Antihistaminikum ${m.allegra || 0}${pp(m.allegraP)} Creme ${m.creme || 0}${pp(m.cremeP)} Schaum ${m.enstilar ? "ja" : "nein"} | ${food || "-"} | Spitze ${(c.peak || []).join("/") || "-"} | Episoden ${eps || "-"} | Flush ${flushDayStr(k) || "-"} | Nebenwirkungen ${giStr(k) || "-"}${c.note ? " | Notiz: " + c.note : ""}`);
+    lines.push(`${k} | ${c.itch ?? "-"} | ${c.scratchBlood ? "ja" : "nein"} | ${c.stress ?? "-"} | ${c.sleepBad ? "ja" : "nein"} | ${c.smoke && c.smoke !== "none" ? "ja" : "nein"} | ${alcTxt(c)} | ${c.sick ? "ja" : "nein"} | ${c.sport ? "ja" : "nein"} | ${c.sleepH ?? "-"} | ${reg || "-"} | Tabletten ${m.skM ? "M" : "-"}${m.skN ? "N" : "-"}${m.skE ? "A" : "-"} Antihistaminikum ${m.allegra || 0}${pp(m.allegraP)} Creme ${m.creme || 0}${pp(m.cremeP)} Schaum ${m.enstilar ? "ja" : "nein"} | ${food || "-"} | Spitze ${(c.peak || []).join("/") || "-"} | Episoden ${eps || "-"} | Flush ${flushDayStr(k) || "-"} | Nebenwirkungen ${giStr(k) || "-"} | Licht ${d.uv ? "Sitzung " + uvNo(k) + " (" + uvStr(k) + ")" : "-"}${c.note ? " | Notiz: " + c.note : ""}`);
   });
   const wks = Object.keys(S.weights).filter(k => k >= st.from && k <= st.to).sort();
   if (wks.length) { lines.push(""); lines.push("GEWICHT (Datum=kg): " + wks.map(k => k + "=" + S.weights[k]).join("; ") + (S.profile.height ? " | Größe " + S.profile.height + " cm" : "")); }
@@ -255,12 +257,12 @@ function claudeExport(n) {
 }
 
 function csvExport() {
-  const head = ["Datum", "Juckreiz", "Blutig", "Stress", "SchlafSchlecht", "Zigarre", "Alkohol", "Hautzustand", "Regionen", "TablettenM", "TablettenN", "TablettenA", "Antihistaminikum", "Creme", "Schaum", "kcal", "Protein", "Rot", "Gelb", "Gruen", "Spitze", "Episoden", "Essen", "Notiz", "Infekt", "Bewegung", "SchlafStunden", "Gewicht", "Flush", "FlushAnzahl", "FlushMax", "Nebenwirkungen"];
+  const head = ["Datum", "Juckreiz", "Blutig", "Stress", "SchlafSchlecht", "Zigarre", "Alkohol", "Hautzustand", "Regionen", "TablettenM", "TablettenN", "TablettenA", "Antihistaminikum", "Creme", "Schaum", "kcal", "Protein", "Rot", "Gelb", "Gruen", "Spitze", "Episoden", "Essen", "Notiz", "Infekt", "Bewegung", "SchlafStunden", "Gewicht", "Flush", "FlushAnzahl", "FlushMax", "Nebenwirkungen", "Lichttherapie", "UVUhrzeit", "UVDosis", "UVReaktion"];
   const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
   const rows = Object.keys(S.days).sort().map(k => {
     const d = S.days[k], c = d.check || {}, m = d.meds || {}, s = daySummary(k);
     const reg = c.regions ? Object.entries(c.regions).filter(([, v]) => v > 0).map(([id, v]) => (REGION_LABEL[id] || id) + ":" + v).join("; ") : "";
-    return [k, c.itch ?? "", c.scratchBlood ? 1 : 0, c.stress ?? "", c.sleepBad ? 1 : 0, c.smoke && c.smoke !== "none" ? 1 : 0, c.alc && c.alc !== "none" ? c.alc : "", c.skin ?? "", reg, m.skM ? 1 : 0, m.skN ? 1 : 0, m.skE ? 1 : 0, m.allegra || 0, m.creme || 0, m.enstilar ? 1 : 0, s.kcal, s.prot, s.c.r || 0, s.c.y || 0, s.c.g || 0, (c.peak || []).join("/"), (d.episodes || []).map(epStr).join("; "), d.meals.map(ml => ml.slot + (ml.time ? " " + ml.time : "") + ": " + ml.items.map(i => i.name).join(", ")).join(" | "), c.note || "", c.sick ? 1 : 0, c.sport ? 1 : 0, c.sleepH ?? "", S.weights[k] != null ? String(S.weights[k]).replace(".", ",") : "", flushDayStr(k), dayFlush(k).n || "", dayFlush(k).max || "", giStr(k)].map(q).join(";");
+    return [k, c.itch ?? "", c.scratchBlood ? 1 : 0, c.stress ?? "", c.sleepBad ? 1 : 0, c.smoke && c.smoke !== "none" ? 1 : 0, c.alc && c.alc !== "none" ? c.alc : "", c.skin ?? "", reg, m.skM ? 1 : 0, m.skN ? 1 : 0, m.skE ? 1 : 0, m.allegra || 0, m.creme || 0, m.enstilar ? 1 : 0, s.kcal, s.prot, s.c.r || 0, s.c.y || 0, s.c.g || 0, (c.peak || []).join("/"), (d.episodes || []).map(epStr).join("; "), d.meals.map(ml => ml.slot + (ml.time ? " " + ml.time : "") + ": " + ml.items.map(i => i.name).join(", ")).join(" | "), c.note || "", c.sick ? 1 : 0, c.sport ? 1 : 0, c.sleepH ?? "", S.weights[k] != null ? String(S.weights[k]).replace(".", ",") : "", flushDayStr(k), dayFlush(k).n || "", dayFlush(k).max || "", giStr(k), d.uv ? 1 : 0, d.uv ? d.uv.time || "" : "", d.uv ? d.uv.dose || "" : "", d.uv && d.uv.react != null ? UV_REACT[d.uv.react][1] : ""].map(q).join(";");
   });
   return "﻿" + head.join(";") + "\n" + rows.join("\n");
 }

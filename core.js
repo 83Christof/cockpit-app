@@ -17,7 +17,7 @@ const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
 
 /* ---------- Speicher ---------- */
 const KEY = "haut-cockpit-v1";
-const APP_VERSION = "18";
+const APP_VERSION = "19";
 function defaults() {
   return { profile: { weight: null, height: null, kcalMax: 1900, protPerKg: 1.4, protMin: null, reminder: "21:00", watch: [], appUrl: "", hideFruit: true, custom: [], alias: {}, therapy: "", meds: { sk: "", skD: ["", "", ""], ah: "", ahMax: null, cr: "", fo: "" } }, days: {}, offCache: {}, scanHistory: [], altCache: {}, weights: {}, doc: { next: "", questions: [] }, lastBackup: null, backupSnooze: 0, skipCheck: "" };
 }
@@ -41,6 +41,50 @@ function save() {
   }, 80);
 }
 function day(k) { if (!S.days[k]) S.days[k] = { meals: [], meds: {}, check: null, episodes: [], flushes: [] }; if (!S.days[k].episodes) S.days[k].episodes = []; if (!S.days[k].flushes) S.days[k].flushes = []; return S.days[k]; }
+/* ---------- Lichttherapie ---------- */
+/* Praxis und Kabinenzeiten stehen nur in den Einstellungen auf dem Handy, nicht im öffentlichen Code */
+function uvCfg() { return Object.assign({ place: "", phone: "", hours: "", note: "" }, S.profile.uv || {}); }
+const WD = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const WD_LONG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+const hm = m => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
+/* Zeiten wie "Mo-Fr 8-12, 14-18; Sa 9-11" oder je Zeile ein Tag lesen. Ergebnis: Wochentag (0 = So) -> [[von, bis]] in Minuten */
+function parseHours(txt) {
+  const out = Object.fromEntries(WD.map((_, i) => [i, []])), bad = [];
+  const tm = s => { const m = s.match(/^(\d{1,2})(?:[:.](\d{2}))?$/); if (!m || +m[1] > 24 || +(m[2] || 0) > 59) return null; return +m[1] * 60 + +(m[2] || 0); };
+  const di = s => WD.findIndex(w => s.toLowerCase().startsWith(w.toLowerCase()));
+  String(txt || "").split(/[;\n]+/).map(x => x.trim()).filter(Boolean).forEach(seg => {
+    const m = seg.match(/^([A-Za-zäöüÄÖÜ.,\s\-–]+?)\s*:?\s+(\d.*)$/);
+    if (!m) { bad.push(seg); return; }
+    const days = new Set();
+    m[1].replace(/\s/g, "").split(",").filter(Boolean).forEach(part => {
+      const r = part.split(/[-–]/), a = di(r[0]), b = r[1] != null ? di(r[1]) : a;
+      if (a < 0 || b < 0) return;
+      for (let i = a; ; i = (i + 1) % 7) { days.add(i); if (i === b) break; }
+    });
+    const ranges = m[2].split(/[,+]|\bund\b/).map(x => x.replace(/uhr/gi, "").trim()).filter(Boolean).map(r => { const p = r.split(/\s*[-–]\s*|\s+bis\s+/); const a = tm(p[0]), b = tm(p[1] || ""); return a != null && b != null && b > a ? [a, b] : null; });
+    if (!days.size || !ranges.length || ranges.some(x => !x)) { bad.push(seg); return; }
+    days.forEach(d => { out[d].push(...ranges); out[d].sort((x, y) => x[0] - y[0]); });
+  });
+  return { days: out, bad, any: Object.values(out).some(a => a.length) };
+}
+/* Ist die Kabine jetzt offen? Sonst: wann als Nächstes */
+function uvStatus(now = new Date()) {
+  const h = parseHours(uvCfg().hours); if (!h.any) return null;
+  const wd = now.getDay(), mins = now.getHours() * 60 + now.getMinutes();
+  const cur = h.days[wd].find(([a, b]) => mins >= a && mins < b);
+  if (cur) return { open: true, until: cur[1], left: cur[1] - mins, text: `Jetzt geöffnet bis ${hm(cur[1])} Uhr` };
+  for (let i = 0; i < 8; i++) {
+    const d = (wd + i) % 7, nx = h.days[d].find(([a]) => i > 0 || a > mins);
+    if (nx) return { open: false, day: i, text: i === 0 ? `Heute wieder ab ${hm(nx[0])} Uhr` : i === 1 ? `Geschlossen, morgen ab ${hm(nx[0])} Uhr` : `Geschlossen, ${WD_LONG[d]} ab ${hm(nx[0])} Uhr` };
+  }
+  return null;
+}
+const UV_REACT = [[0, "keine"], [1, "leichte Rötung"], [2, "starke Rötung oder Brennen"]];
+const uvKeys = () => Object.keys(S.days).filter(k => S.days[k].uv).sort();
+/* Laufende Nummer der Sitzung an einem Tag */
+const uvNo = k => uvKeys().filter(x => x <= k).length;
+function uvStr(k) { const u = (S.days[k] || {}).uv; if (!u) return ""; return [u.time, u.dose, u.react != null ? "Reaktion " + UV_REACT[u.react][1] : ""].filter(Boolean).join(", "); }
+
 /* Flush (Hitzewallung) als eigener Eintrag mit Uhrzeit und Stärke 1 bis 3 */
 const FLUSH_GI = "Flush (Hitzewallung)";
 const FLUSH_LV = [[1, "leicht", "Wärme, leichte Rötung"], [2, "mittel", "deutliche Rötung, Hitze, Kribbeln"], [3, "stark", "starke Hitze, Herzklopfen oder Unwohlsein"]];

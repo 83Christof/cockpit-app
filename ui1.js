@@ -89,6 +89,7 @@ function weekCard() {
     ${row("Alkohol (Tage)", a.alcDays, b.alcDays)}
     ${row("Eincremen Ø pro Tag", num(a.cremeAvg), num(b.cremeAvg))}
     ${row(esc(mname("fo")) + " (Tage)", a.enstilarDays, b.enstilarDays)}
+    ${row("Lichttherapie (Sitzungen)", a.uvN, b.uvN)}
     ${row("Flush (Einträge, davon stark)", a.flushN + " / " + a.flushLv[2], b.flushN + " / " + b.flushLv[2])}
     ${row("Abend-Checks", a.checkedN + " von 7", b.checkedN + " von 7")}
     </tbody></table></div></section>`;
@@ -137,6 +138,7 @@ function viewHeute() {
     <p class="muted small">Sofort eintragen, wenn er kommt: Stärke antippen, Uhrzeit prüfen, eintragen. Der Abend-Check übernimmt die Einträge.</p>
     ${flushForm(d)}
   </section>
+  ${uvCard(k)}
   ${isToday() ? photoCard() : ""}
   <section class="card">
     <h2>Medikamente und Pflege</h2>
@@ -208,6 +210,28 @@ function mapBox(regions, act) {
   const v = ui.mapView, n = w => REGIONS.filter(r => r.v === w && regions[r.id]).length;
   return `<div class="seg small mapseg">${[["f", "Vorne"], ["b", "Hinten"]].map(([id, l]) => `<button class="${v === id ? "on" : ""}" data-act="mapView" data-v="${id}">${l}${n(id) ? " (" + n(id) + ")" : ""}</button>`).join("")}</div>
   <div class="mapone">${bodyMap(v, regions, act)}</div>`;
+}
+
+/* Lichttherapie im Cockpit: Kabine offen?, Sitzung eintragen, Dosis und Hautreaktion */
+const dayGap = (a, b) => Math.round((dateOf(b) - dateOf(a)) / 864e5);
+function uvStatusLine(st) {
+  const c = uvCfg();
+  return st ? `<p class="uvst"><span class="lamp r-${st.open ? (st.left < 30 ? "y" : "g") : "r"}"></span><span><b>${esc(st.text)}</b>${st.open && st.left < 30 ? " (noch " + st.left + " Minuten)" : ""}${c.place ? `<br><span class="muted small">${esc(c.place)}</span>` : ""}</span></p>` : "";
+}
+function uvCard(k) {
+  const d = day(k), u = d.uv, ks = uvKeys(), last = ks.filter(x => x < k).pop();
+  const st = isToday() ? uvStatus() : null, gapTxt = last ? (n => n === 1 ? "gestern" : "vor " + n + " Tagen")(dayGap(last, k)) : "";
+  return `<section class="card">
+    <div class="row between"><h2>Lichttherapie</h2>${ks.length ? `<span class="muted small">${ks.length} ${ks.length === 1 ? "Sitzung" : "Sitzungen"}</span>` : ""}</div>
+    ${st ? uvStatusLine(st) : isToday() ? `<p class="muted small">Trag unter Wissen, Lichttherapie die Kabinenzeiten ein, dann steht hier, ob gerade offen ist.</p>` : ""}
+    ${u ? `<div class="item"><span class="lamp r-g"></span><div class="im"><strong>In der Kabine gewesen: Sitzung ${uvNo(k)}</strong><span class="muted small">${last ? "Vorherige Sitzung " + gapTxt : "Erste Sitzung"}</span></div><button class="ic" data-act="uvDel" aria-label="Eintrag entfernen">×</button></div>
+      <div class="label">Uhrzeit</div>${timeField("uvTime", u.time)}
+      <label class="label" for="uvDose">Dosis oder Dauer (optional)</label><input id="uvDose" value="${esc(u.dose || "")}" data-bind="uvDose" placeholder="z. B. 0,5 J/cm² oder 2 Minuten" autocomplete="off">
+      <div class="label">Hautreaktion danach (auch am nächsten Tag nachtragbar)</div>
+      <div class="togs">${UV_REACT.map(([v, l]) => `<button class="tog ${u.react === v ? "on" : ""}" data-act="uvReact" data-v="${v}"><span>${l}</span></button>`).join("")}</div>`
+    : `<button class="btn wide" data-act="uvAdd">In der Kabine gewesen</button>${last ? `<p class="muted small">Letzte Sitzung ${esc(fmtDate(last))}, ${gapTxt}.</p>` : ""}`}
+    <button class="link" data-act="toLicht">Kabinenzeiten und Sitzungen ansehen</button>
+  </section>`;
 }
 
 /* Schnelleintrag Flush: Stärke, Uhrzeit, Liste des Tages (Cockpit und Abend-Check) */

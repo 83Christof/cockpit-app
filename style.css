@@ -229,3 +229,7 @@ button.chip { min-height: 36px; padding: 6px 12px; }
 .filebtn { text-align: center; }
 .togs.flv .tog { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; }
 .togs.flv .tog small { font-weight: 400; font-size: .72rem; line-height: 1.2; opacity: .8; }
+.uvst { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 10px; }
+.uvst .lamp { margin-top: 4px; }
+.tbl tr.today td { font-weight: 700; color: var(--accent); }
+a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }

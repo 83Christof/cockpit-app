@@ -115,7 +115,7 @@ function docCard() {
 function viewBericht() {
   const p = ui.period, st = periodStats(p), regs = regionStats(st.from, st.to).slice(0, 10), recs = recommendations();
   const keys = []; for (let i = p - 1; i >= 0; i--) keys.push(addDays(dkey(), -i));
-  const rowsD = keys.filter(k => S.days[k] && (S.days[k].check || S.days[k].meals.length || (S.days[k].flushes || []).length)).reverse();
+  const rowsD = keys.filter(k => S.days[k] && (S.days[k].check || S.days[k].meals.length || (S.days[k].flushes || []).length || S.days[k].uv)).reverse();
   const pr = S.profile, lw = lastWeight(st.to), wIn = Object.keys(S.weights).filter(k => k >= st.from && k <= st.to).sort();
   const wDiff = wIn.length >= 2 ? S.weights[wIn[wIn.length - 1]] - S.weights[wIn[0]] : null;
   const wKg = lw ? lw.v : pr.weight, hasPhotos = !!(PH.items && PH.items.some(x => x.k >= st.from && x.k <= st.to));
@@ -136,6 +136,7 @@ function viewBericht() {
       <tr><td>Gewicht</td><td>${lw ? fmtNum(lw.v) + " kg am " + deDate(lw.k) + (wDiff != null ? ", im Zeitraum " + (wDiff > 0 ? "+" : "") + fmtNum(wDiff) + " kg" : "") + (bmi(lw.v) ? ", BMI " + fmtNum(bmi(lw.v)) : "") : "keine Angabe"}</td></tr>
       <tr><td>Erkältung oder Infekt</td><td>${st.sickDays} Tage</td></tr>
       <tr><td>Sport oder Bewegung (30 Minuten oder mehr)</td><td>${st.sportDays} Tage</td></tr>
+      <tr><td>Lichttherapie (Kabine)</td><td>${st.uvN} Sitzungen im Zeitraum${uvKeys().length ? ", insgesamt " + uvKeys().length + " seit " + esc(deDate(uvKeys()[0])) : ""}${st.uvReact.some(x => x) ? "; Hautreaktion: " + UV_REACT.map(([v, l]) => st.uvReact[v] + "× " + l).join(", ") : ""}</td></tr>
       <tr><td>Flush (Hitzewallung)</td><td>${st.flushDays} Tage${st.flushN ? ", " + st.flushN + " Einträge (" + st.flushLv[0] + " leicht, " + st.flushLv[1] + " mittel, " + st.flushLv[2] + " stark)" : ""}</td></tr>
       <tr><td>Schlaf Ø</td><td>${st.sleepAvg != null ? fmtNum(st.sleepAvg) + " Stunden" : "–"}</td></tr>
     </tbody></table>
@@ -148,7 +149,7 @@ function viewBericht() {
     ${ui.repPhotos ? reportPhotos(st.from, st.to) : ""}
     <h3>Auffälligkeiten (Hinweise, keine Beweise)</h3>${recs.map(r => `<p class="small">• ${esc(r.t)}</p>`).join("")}
     <h3>Tagesliste</h3>
-    <div class="tablewrap"><table class="tbl tiny"><thead><tr><th>Tag</th><th>Juck</th><th>Blut</th><th>Stress</th><th>Stellen</th><th>Med</th><th>Flush</th><th>Rot/Gelb</th></tr></thead><tbody>${rowsD.map(k => { const d = S.days[k], c = d.check || {}, m = d.meds || {}, s = daySummary(k); const reg = c.regions ? Object.entries(c.regions).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => REGION_LABEL[id] || id).join(", ") : ""; return `<tr><td>${esc(fmtDate(k))}</td><td>${c.itch ?? "–"}</td><td>${c.scratchBlood ? "ja" : ""}</td><td>${c.stress ?? ""}</td><td>${esc(reg)}</td><td>${m.skM ? "M" : "-"}${m.skN ? "N" : "-"}${m.skE ? "A" : "-"} ${m.allegra ? "Al" + m.allegra : ""}</td><td>${(() => { const f = dayFlush(k); return f.n ? f.n + "× " + esc(flushName(f.max)) : f.legacy ? "ja" : ""; })()}</td><td>${s.c.r || 0}/${s.c.y || 0}</td></tr>`; }).join("")}</tbody></table></div>
+    <div class="tablewrap"><table class="tbl tiny"><thead><tr><th>Tag</th><th>Juck</th><th>Blut</th><th>Stress</th><th>Stellen</th><th>Med</th><th>Flush</th><th>Rot/Gelb</th></tr></thead><tbody>${rowsD.map(k => { const d = S.days[k], c = d.check || {}, m = d.meds || {}, s = daySummary(k); const reg = c.regions ? Object.entries(c.regions).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => REGION_LABEL[id] || id).join(", ") : ""; return `<tr><td>${esc(fmtDate(k))}</td><td>${c.itch ?? "–"}</td><td>${c.scratchBlood ? "ja" : ""}</td><td>${c.stress ?? ""}</td><td>${esc(reg)}</td><td>${m.skM ? "M" : "-"}${m.skN ? "N" : "-"}${m.skE ? "A" : "-"} ${m.allegra ? "Al" + m.allegra : ""}${d.uv ? " UV" : ""}</td><td>${(() => { const f = dayFlush(k); return f.n ? f.n + "× " + esc(flushName(f.max)) : f.legacy ? "ja" : ""; })()}</td><td>${s.c.r || 0}/${s.c.y || 0}</td></tr>`; }).join("")}</tbody></table></div>
     <p class="muted small">Selbst dokumentiert mit Haut-Cockpit. Essensbewertung beruht auf Näherungswerten und Studienlage, keine Diagnose.</p>
   </section>
   <div class="actions noprint"><button class="btn" data-act="print">Drucken oder als PDF</button><button class="btn ghost" data-act="csv">CSV (Excel)</button>${hasPhotos ? `<button class="btn ghost" data-act="repPhotos">${ui.repPhotos ? "Fotos im Bericht ausblenden" : "Fotos im Bericht zeigen"}</button>` : ""}</div>`;
@@ -330,9 +331,16 @@ document.addEventListener("click", async e => {
     case "flAdd": { if (ui.flLv == null) { toast("Bitte die Stärke wählen: leicht, mittel oder stark"); break; } day(k).flushes.push({ id: uid(), time: ui.flTime || nowTime(), lv: ui.flLv }); ui.flLv = null; ui.flTime = null; save(); toast("Flush eingetragen"); render(); break; }
     case "flDel": { const d = day(k); d.flushes = d.flushes.filter(f => f.id !== el.dataset.id); save(); render(); break; }
     case "epDel": { const d = day(k); d.episodes = d.episodes.filter(e => e.id !== el.dataset.id); save(); render(); break; }
+    case "uvAdd": { day(k).uv = { time: nowTime(), dose: "", react: null }; save(); toast("Sitzung " + uvNo(k) + " eingetragen"); render(); break; }
+    case "uvDel": {
+      if (ui.uvDelArm !== k) { ui.uvDelArm = k; toast("Zum Entfernen nochmal auf × tippen"); setTimeout(() => { ui.uvDelArm = null; }, 4000); break; }
+      ui.uvDelArm = null; delete day(k).uv; save(); toast("Sitzung entfernt"); render(); break;
+    }
+    case "uvReact": { const u = day(k).uv; if (u) { const v = +el.dataset.v; u.react = u.react === v ? null : v; save(); render(); } break; }
+    case "toLicht": ui.rezTab = "licht"; location.hash = "rezepte"; break;
     case "tstep": case "tnow": {
       const b = el.dataset.b;
-      const acc = { mealTime: [() => ui.mealTime || nowTime(), v => { ui.mealTime = v; ui.mealTimeAuto = false; }], epTime: [() => ui.epTime || nowTime(), v => { ui.epTime = v; }], flTime: [() => ui.flTime || nowTime(), v => { ui.flTime = v; }], reminder: [() => S.profile.reminder || "21:00", v => { S.profile.reminder = v; save(); }] }[b];
+      const acc = { mealTime: [() => ui.mealTime || nowTime(), v => { ui.mealTime = v; ui.mealTimeAuto = false; }], epTime: [() => ui.epTime || nowTime(), v => { ui.epTime = v; }], flTime: [() => ui.flTime || nowTime(), v => { ui.flTime = v; }], uvTime: [() => (day(k).uv || {}).time || nowTime(), v => { if (day(k).uv) { day(k).uv.time = v; save(); } }], reminder: [() => S.profile.reminder || "21:00", v => { S.profile.reminder = v; save(); }] }[b];
       if (!acc) break;
       let v;
       if (a === "tnow") v = nowTime();
@@ -403,6 +411,12 @@ document.addEventListener("input", e => {
     case "ptherapy": S.profile.therapy = t.value; save(); break;
     case "premind": S.profile.reminder = t.value || "21:00"; save(); break;
     case "pappurl": S.profile.appUrl = t.value.trim(); save(); break;
+    case "uvDose": { const u = day(ui.date).uv; if (u) { u.dose = t.value.trim(); save(); } break; }
+    case "uvPlace": case "uvPhone": case "uvNote": case "uvHours": {
+      const c = uvCfg(); c[{ uvPlace: "place", uvPhone: "phone", uvNote: "note", uvHours: "hours" }[t.dataset.bind]] = t.value; S.profile.uv = c; save();
+      if (t.dataset.bind === "uvHours") { const w = $("#uvweek"), b = $("#uvbad"), s = $("#uvst"); if (w) w.innerHTML = uvWeek(); if (b) b.innerHTML = uvBad(); if (s) s.innerHTML = uvStatusLine(uvStatus()); }
+      break;
+    }
   }
 });
 document.addEventListener("change", e => {

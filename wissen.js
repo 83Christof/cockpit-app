@@ -2,11 +2,44 @@
 /* Haut-Cockpit: Wissen-Tab mit Rezepten, Lebensmittel-Datenbank und Studien-Tipps */
 
 function viewRezepte() {
-  const tabs = [["rezepte", "Rezepte"], ["datenbank", "Datenbank"], ["tipps", "Studien-Tipps"]];
+  const tabs = [["rezepte", "Rezepte"], ["datenbank", "Datenbank"], ["tipps", "Studien"], ["licht", "Lichttherapie"]];
   const t = ui.rezTab;
   return `<div class="topbar"><h1>Wissen</h1></div>
-  <div class="seg">${tabs.map(([id, l]) => `<button class="${t === id ? "on" : ""}" data-act="rt" data-t="${id}">${l}</button>`).join("")}</div>
-  ${t === "rezepte" ? viewRezeptList() : t === "datenbank" ? viewDatenbank() : viewTipps()}`;
+  <div class="seg small">${tabs.map(([id, l]) => `<button class="${t === id ? "on" : ""}" data-act="rt" data-t="${id}">${l}</button>`).join("")}</div>
+  ${t === "rezepte" ? viewRezeptList() : t === "datenbank" ? viewDatenbank() : t === "licht" ? viewLicht() : viewTipps()}`;
+}
+
+/* ---------- Lichttherapie: Kabinenzeiten (nur auf dem Handy gespeichert) und Sitzungen ---------- */
+function uvWeek() {
+  const h = parseHours(uvCfg().hours), today = new Date().getDay();
+  if (!h.any) return `<p class="muted">Noch keine Kabinenzeiten eingetragen.</p>`;
+  return `<div class="tablewrap"><table class="tbl"><tbody>${[1, 2, 3, 4, 5, 6, 0].map(d => `<tr class="${d === today ? "today" : ""}"><td>${WD_LONG[d]}${d === today ? " (heute)" : ""}</td><td>${h.days[d].length ? h.days[d].map(([a, b]) => hm(a) + "–" + hm(b)).join(", ") : `<span class="muted">geschlossen</span>`}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function uvBad() {
+  const b = parseHours(uvCfg().hours).bad;
+  return b.length ? `<p class="warn">Nicht verstanden: ${b.map(x => "„" + esc(x) + "“").join(", ")}. Schreib zum Beispiel „Mo-Fr 8-12, 14-18“.</p>` : "";
+}
+function viewLicht() {
+  const c = uvCfg(), ks = uvKeys().reverse(), tel = c.phone.replace(/[^\d+]/g, "");
+  const react = ks.filter(k => S.days[k].uv.react != null);
+  return `<section class="card"><h2>Kabinenzeiten</h2>
+    <div id="uvst">${uvStatusLine(uvStatus())}</div>
+    <div id="uvweek">${uvWeek()}</div>
+    ${c.note ? `<p class="small">${esc(c.note)}</p>` : ""}
+    ${tel ? `<a class="btn ghost wide" href="tel:${esc(tel)}">Praxis anrufen (${esc(c.phone)})</a>` : ""}
+    <p class="muted small">Feiertage, Praxisurlaub und Gerätewartung kennt die App nicht. Im Zweifel vorher anrufen.</p></section>
+  <section class="card"><h2>Praxis und Zeiten eintragen</h2>
+    <p class="muted small">Diese Angaben bleiben nur auf diesem Handy.</p>
+    <label class="label" for="uvPlace">Praxis</label><input id="uvPlace" value="${esc(c.place)}" data-bind="uvPlace" placeholder="Name der Praxis" autocomplete="off">
+    <label class="label" for="uvPhone">Telefon</label><input id="uvPhone" inputmode="tel" value="${esc(c.phone)}" data-bind="uvPhone" placeholder="Telefonnummer der Praxis" autocomplete="off">
+    <label class="label" for="uvHours">Zeiten der Kabine</label><textarea id="uvHours" rows="4" data-bind="uvHours" placeholder="Mo-Fr 8-12, 14-18&#10;Sa 9-11">${esc(c.hours)}</textarea>
+    <p class="muted small">Pro Zeile ein Tag oder Bereich, mehrere Zeiten mit Komma. Beispiele: „Mo-Fr 8-12, 14-18“, „Mi 7:30-11“, „Sa 9-11“.</p>
+    <div id="uvbad">${uvBad()}</div>
+    <label class="label" for="uvNote">Hinweise (optional)</label><textarea id="uvNote" rows="2" data-bind="uvNote" placeholder="z. B. ohne Termin, Überweisung pro Quartal, Schutzbrille mitbringen">${esc(c.note)}</textarea></section>
+  <section class="card"><h2>Deine Sitzungen</h2>
+    ${ks.length ? `<p class="small">${ks.length} ${ks.length === 1 ? "Sitzung" : "Sitzungen"} seit ${esc(fmtDate(ks[ks.length - 1]))}${react.length ? ", Hautreaktion: " + UV_REACT.map(([v, l]) => react.filter(k => S.days[k].uv.react === v).length + "× " + l).join(", ") : ""}.</p>
+    <div class="tablewrap"><table class="tbl"><thead><tr><th>Nr.</th><th>Tag</th><th>Dosis</th><th>Reaktion</th></tr></thead><tbody>${ks.slice(0, 30).map((k, i) => { const u = S.days[k].uv; return `<tr><td>${ks.length - i}</td><td>${esc(fmtDate(k))} ${esc(u.time || "")}</td><td>${esc(u.dose || "–")}</td><td>${u.react != null ? esc(UV_REACT[u.react][1]) : "–"}</td></tr>`; }).join("")}</tbody></table></div>`
+    : `<p class="muted">Noch keine Sitzung eingetragen. Im Cockpit auf „In der Kabine gewesen“ tippen.</p>`}</section>`;
 }
 
 function dbList() {
